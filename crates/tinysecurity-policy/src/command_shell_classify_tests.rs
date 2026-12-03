@@ -163,8 +163,11 @@ fn dangerous_env_prefixes() {
 fn expanded_arguments_match_every_class_raising_predicate() {
     for (base, args) in [
         ("find", vec![literal("."), expanded("-ex$@ec")]),
+        ("find", vec![literal("."), expanded("-delet$@e")]),
+        ("find", vec![literal("."), expanded("-fprin$@t")]),
         ("git", vec![literal("diff"), expanded("--ext-dif$@f")]),
         ("git", vec![literal("reflog"), expanded("exp$@ire")]),
+        ("git", vec![literal("log"), expanded("--outp$@ut=f")]),
         ("git", vec![literal("remote"), expanded("$x")]),
         ("git", vec![expanded("$v"), literal("--output=f")]),
         ("npm", vec![literal("audit"), expanded("f$@ix")]),

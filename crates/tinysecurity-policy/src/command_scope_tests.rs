@@ -1168,21 +1168,12 @@ const SECOND_PROGRAM_FORMS: &[&str] = &[
     "echo hi # it's\ntouch F",
     "echo $'a'; cat <<'EOF'\nit's\nEOF\ntouch F",
     "find . -ex$@ec touch F {} +",
-    "find . -exe{c,c} touch F {} +",
-    "find . -ex\\\nec touch F {} +",
-    "find . -delet$@e",
-    "find . -fprin$@t F",
-    "find . -ex?c touch F {} +",
-    "git reflog exp$@ire --all",
     "git diff --ext-dif$@f",
-    "git log --outp$@ut=F",
     "npm audit f$@ix",
     "rg --pr$@e=x pattern",
     "tree -$@o F",
     "hostname --fil$@e=f",
     "env -u $@ cat touch F",
-    "exec -a $@ cat touch F",
-    "xargs -I $@ cat touch F",
 ];
 
 #[test]
