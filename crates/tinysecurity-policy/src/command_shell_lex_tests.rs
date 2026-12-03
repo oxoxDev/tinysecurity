@@ -89,6 +89,14 @@ fn redirects_are_operators_with_targets() {
     let targets: Vec<_> = segment.targets.iter().map(|w| w.text.as_str()).collect();
     assert_eq!(targets, ["/etc/shadow", "log", "out", "rw", "3", "-"]);
     assert!(lexed.writes());
+    let named = posix("{fd}>/tmp/x {a1}<in {1x}>y sudo id");
+    let words: Vec<_> = named.segments[0]
+        .words
+        .iter()
+        .map(|w| w.text.as_str())
+        .collect();
+    assert_eq!(words, ["{1x}", "sudo", "id"]);
+    assert_eq!(named.redirects, [">", "<", ">"]);
     assert!(!posix("cat < in").writes());
     assert!(posix("echo hi>out").writes());
     assert!(!posix("echo '>' \\>").writes());

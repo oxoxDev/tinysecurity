@@ -101,6 +101,18 @@ pub(crate) fn lex(command: &str, syntax: Syntax) -> Lexed {
     result
 }
 
+/// A redirect's leading descriptor: digits, or a `{name}` variable.
+fn is_descriptor(raw: &str) -> bool {
+    let name = raw
+        .strip_prefix('{')
+        .and_then(|rest| rest.strip_suffix('}'))
+        .filter(|name| name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_'));
+    match name {
+        Some(name) => name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'),
+        None => raw.chars().all(|c| c.is_ascii_digit()),
+    }
+}
+
 struct Unmodeled;
 
 type Step<T = ()> = Result<T, Unmodeled>;
@@ -249,8 +261,7 @@ impl Lexer {
                 }
                 _ => {
                     let word = self.word()?;
-                    let descriptor = word.raw.chars().all(|c| c.is_ascii_digit());
-                    if !(descriptor && matches!(self.peek(0), Some('<' | '>'))) {
+                    if !(is_descriptor(&word.raw) && matches!(self.peek(0), Some('<' | '>'))) {
                         segment.words.push(word);
                     }
                 }
