@@ -552,7 +552,10 @@ pub(crate) fn classify_segment(base: &str, args: &[Word], joined: &str) -> Comma
     if base == "rg" && raises(args, |a| a == "--pre" || a.starts_with("--pre="))
         || base == "tree" && raises(args, |a| a == "-o")
         || base == "hostname" && raises(args, |a| !a.starts_with('-') || a.starts_with("--file"))
-        || base == "printf" && args.first().is_some_and(|a| a.dynamic || a.text == "-v")
+        || base == "printf"
+            && args
+                .first()
+                .is_some_and(|a| a.dynamic || a.text.starts_with("-v"))
     {
         return CommandClass::Write;
     }

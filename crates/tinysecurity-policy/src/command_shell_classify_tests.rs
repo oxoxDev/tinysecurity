@@ -172,6 +172,7 @@ fn expanded_arguments_match_every_class_raising_predicate() {
         ("tree", vec![expanded("-$@o")]),
         ("hostname", vec![expanded("--fil$@e=f")]),
         ("printf", vec![literal("-v"), literal("x")]),
+        ("printf", vec![literal("-va[x]"), literal("%s")]),
         ("printf", vec![expanded("$fmt")]),
     ] {
         assert!(
