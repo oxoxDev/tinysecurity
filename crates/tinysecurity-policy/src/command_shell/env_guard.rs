@@ -63,7 +63,7 @@ const DANGEROUS_ENV_PREFIXES: &[&str] = &[
 /// shape.
 ///
 /// An allowlist check that uses
-/// [`super::scan::skip_env_assignments`] to look past the env prefix before matching the
+/// leading-assignment skipping to look past the env prefix before matching the
 /// command name. That leaves a class of attacks where the bare command (e.g.
 /// `git log`) is allowlisted but the env prefix mutates how it executes (e.g.
 /// `GIT_PAGER=<cmd> git log` — `git` spawns `<cmd>` as its pager). Because
