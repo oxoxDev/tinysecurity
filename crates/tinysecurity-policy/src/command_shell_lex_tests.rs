@@ -1,10 +1,11 @@
 use super::*;
 // Tests for the shell lexer every command check reads.
 
-use lex::{Lexed, Syntax, lex};
+use lex::{Lexed, lex};
+use tinysecurity_bus::ShellDialect;
 
 fn posix(command: &str) -> Lexed {
-    lex(command, Syntax::Posix)
+    lex(command, ShellDialect::Posix)
 }
 
 fn segs(command: &str) -> Vec<Vec<String>> {
@@ -592,16 +593,23 @@ fn windows_paths_keep_their_backslashes() {
 
 #[test]
 fn native_syntax_has_no_heredocs_comments_or_subshells() {
-    let lexed = lex("echo <<'EOF' # x\ncat (a) {b}\nEOF", Syntax::Native);
+    let lexed = lex(
+        "echo <<'EOF' # x\ncat (a) {b}\nEOF",
+        ShellDialect::PowerShell,
+    );
     assert!(!lexed.unmodeled);
     assert!(lexed.groups.paren && lexed.groups.brace);
     assert_eq!(lexed.redirects, ["<<"]);
     assert_eq!(lexed.segments.len(), 3);
     assert_eq!(lexed.segments[0].words[1].text, "#");
-    let lexed = lex("echo $(Get-Date (1)) ${x}", Syntax::Native);
+    let lexed = lex("echo $(Get-Date (1)) ${x}", ShellDialect::PowerShell);
     assert!(lexed.hidden && !lexed.groups.paren && !lexed.unmodeled);
-    assert!(!lex("echo \"(x)\" \\(y\\)", Syntax::Native).groups.paren);
-    assert!(!lex("cat <(x)", Syntax::Native).hidden);
-    assert!(lex("cat <(x)", Syntax::Native).groups.paren);
-    assert!(!lex("echo {a}", Syntax::Posix).groups.brace);
+    assert!(
+        !lex("echo \"(x)\" \\(y\\)", ShellDialect::PowerShell)
+            .groups
+            .paren
+    );
+    assert!(!lex("cat <(x)", ShellDialect::PowerShell).hidden);
+    assert!(lex("cat <(x)", ShellDialect::PowerShell).groups.paren);
+    assert!(!lex("echo {a}", ShellDialect::Posix).groups.brace);
 }

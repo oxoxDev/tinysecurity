@@ -3,10 +3,10 @@
 //! to the segments of a [`Lexed`] command.
 
 use super::executor::is_command_executor;
-use super::lex::{Lexed, Syntax, Word, lex};
+use super::lex::{Lexed, Word, lex};
 use super::scan::normalized_command_name;
 
-use tinysecurity_bus::CommandClass;
+use tinysecurity_bus::{CommandClass, ShellDialect};
 
 /// The class of a command whose program or arguments cannot be known before
 /// the shell runs it. It asks at every acting tier.
@@ -386,13 +386,7 @@ pub(crate) fn classify_lexed(lexed: &Lexed) -> CommandClass {
         .map(|segment| classify_words(&segment.words))
         .max()
         .unwrap_or(CommandClass::Read);
-    if lexed.writes()
-        || lexed
-            .segments
-            .iter()
-            .flat_map(|segment| &segment.words)
-            .any(|word| word.text == "tee" || word.text.ends_with("/tee"))
-    {
+    if lexed.writes() {
         class = class.max(CommandClass::Write);
     }
     class
@@ -408,7 +402,7 @@ fn classify_words(words: &[Word]) -> CommandClass {
     let words = command;
     match env_split_string(words) {
         Ok(Some(command)) => {
-            return classify_lexed(&lex(&command, Syntax::Posix)).max(CommandClass::Write);
+            return classify_lexed(&lex(&command, ShellDialect::Posix)).max(CommandClass::Write);
         }
         Ok(None) => {}
         Err(Unresolved) => return FLOOR_CLASS,

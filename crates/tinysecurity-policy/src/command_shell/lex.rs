@@ -9,14 +9,7 @@
 
 const MAX_NESTING: usize = 64;
 
-/// Which grammar the command text follows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Syntax {
-    /// POSIX shell text with comments, heredocs and subshells.
-    Posix,
-    /// PowerShell or cmd text already encoded by `scan::native_command`.
-    Native,
-}
+use tinysecurity_bus::ShellDialect;
 
 /// One shell word.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -72,15 +65,22 @@ pub(crate) struct Groups {
 }
 
 impl Lexed {
-    /// Some redirect writes a file or duplicates an output descriptor.
+    /// Some redirect writes a file or duplicates a descriptor, or a word
+    /// names `tee`.
     pub(crate) fn writes(&self) -> bool {
-        self.redirects.iter().any(|op| op.contains('>'))
+        self.redirects.iter().any(|op| op.contains(['>', '&']))
+            || self
+                .segments
+                .iter()
+                .flat_map(|segment| &segment.words)
+                .any(|word| word.text == "tee" || word.text.ends_with("/tee"))
     }
 }
 
-/// Lex `command` under `syntax`.
-pub(crate) fn lex(command: &str, syntax: Syntax) -> Lexed {
-    let mut lexer = Lexer::new(command, syntax, 0);
+/// Lex `command`. PowerShell and cmd text must already be encoded by
+/// `scan::native_command`; it is read without heredocs, comments or subshells.
+pub(crate) fn lex(command: &str, dialect: ShellDialect) -> Lexed {
+    let mut lexer = Lexer::new(command, dialect == ShellDialect::Posix, 0);
     let complete = lexer.list(None).is_ok();
     let mut result = std::mem::take(&mut lexer.out);
     if complete {
@@ -127,22 +127,20 @@ struct Heredoc {
 struct Lexer {
     chars: Vec<char>,
     pos: usize,
-    syntax: Syntax,
+    posix: bool,
     depth: usize,
-    windows: bool,
     pending: Vec<Heredoc>,
     blank: Vec<(usize, usize)>,
     out: Lexed,
 }
 
 impl Lexer {
-    fn new(text: &str, syntax: Syntax, depth: usize) -> Self {
+    fn new(text: &str, posix: bool, depth: usize) -> Self {
         Self {
             chars: text.chars().collect(),
             pos: 0,
-            syntax,
+            posix,
             depth,
-            windows: false,
             pending: Vec::new(),
             blank: Vec::new(),
             out: Lexed::default(),
@@ -150,7 +148,7 @@ impl Lexer {
     }
 
     fn posix(&self) -> bool {
-        self.syntax == Syntax::Posix
+        self.posix
     }
 
     fn peek(&self, offset: usize) -> Option<char> {
@@ -355,7 +353,7 @@ impl Lexer {
             }
             if !heredoc.quoted {
                 let body: String = self.chars[start..end].iter().collect();
-                let mut inner = Lexer::new(&body, self.syntax, self.depth);
+                let mut inner = Lexer::new(&body, self.posix, self.depth);
                 inner.expansions()?;
                 self.merge(inner.out);
             }
@@ -390,7 +388,6 @@ impl Lexer {
         let (mut braces, mut brace_list, mut bracket) = (0usize, false, false);
         while let Some(c) = self.peek(0) {
             let at = self.pos;
-            self.windows = windows;
             match c {
                 '<' | '>' if self.posix() && self.peek(1) == Some('(') => {
                     self.out.hidden = true;
@@ -407,7 +404,7 @@ impl Lexer {
                     Some('\n') => self.advance(2),
                     Some(next) => {
                         word.quoted = true;
-                        if self.windows {
+                        if windows {
                             word.text.push('\\');
                         }
                         word.text.push(next);
@@ -429,7 +426,7 @@ impl Lexer {
                 }
                 '"' => {
                     word.quoted = true;
-                    self.double_quoted(&mut word)?;
+                    self.double_quoted(&mut word, windows)?;
                 }
                 '$' => {
                     word.dynamic |= self.dollar(false)?;
@@ -470,7 +467,7 @@ impl Lexer {
         Ok(word)
     }
 
-    fn double_quoted(&mut self, word: &mut Word) -> Step {
+    fn double_quoted(&mut self, word: &mut Word, windows: bool) -> Step {
         self.advance(1);
         loop {
             let at = self.pos;
@@ -483,7 +480,7 @@ impl Lexer {
                 Some('\\') => match self.peek(1) {
                     Some('\n') => self.advance(2),
                     Some(next @ ('$' | '`' | '"' | '\\')) => {
-                        if self.windows {
+                        if windows {
                             word.text.push('\\');
                         }
                         word.text.push(next);
@@ -551,7 +548,7 @@ impl Lexer {
             }
             Some('"') if !quoted => {
                 self.advance(1);
-                self.double_quoted(&mut Word::default())?;
+                self.double_quoted(&mut Word::default(), false)?;
             }
             Some(c) if c.is_ascii_alphabetic() || c == '_' => {
                 self.advance(2);
@@ -588,7 +585,7 @@ impl Lexer {
                     }
                     self.advance(1);
                 }
-                Some('"') => self.double_quoted(&mut Word::default())?,
+                Some('"') => self.double_quoted(&mut Word::default(), false)?,
                 Some('$') => {
                     self.dollar(false)?;
                 }
@@ -629,7 +626,7 @@ impl Lexer {
             }
         }
         self.advance(1);
-        let mut lexer = Lexer::new(&inner, self.syntax, self.depth);
+        let mut lexer = Lexer::new(&inner, self.posix, self.depth);
         lexer.list(None)?;
         if !lexer.pending.is_empty() {
             return Err(Unmodeled);

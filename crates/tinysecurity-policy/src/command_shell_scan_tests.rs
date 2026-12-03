@@ -39,11 +39,11 @@ fn leading_env_assignment_shape() {
 
 #[test]
 fn native_shell_literals_round_trip_through_the_lexical_representation() {
-    use lex::{Syntax, lex};
+    use lex::lex;
     use scan::native_command;
     use tinysecurity_bus::ShellDialect;
     let words = |encoded: &str| {
-        let lexed = lex(encoded, Syntax::Native);
+        let lexed = lex(encoded, ShellDialect::PowerShell);
         (!lexed.unmodeled).then(|| {
             lexed.segments[0]
                 .words

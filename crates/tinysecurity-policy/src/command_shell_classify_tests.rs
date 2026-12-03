@@ -4,8 +4,8 @@ use super::*;
 use classify::{FLOOR_CLASS, classify_lexed, classify_segment};
 use env_guard::has_dangerous_env_prefix;
 use executor::is_command_executor;
-use lex::{Syntax, Word, lex};
-use tinysecurity_bus::CommandClass;
+use lex::{Word, lex};
+use tinysecurity_bus::{CommandClass, ShellDialect};
 
 fn literal(text: &str) -> Word {
     Word {
@@ -34,7 +34,7 @@ fn class(base: &str, args: &[&str]) -> CommandClass {
 }
 
 fn source(command: &str) -> CommandClass {
-    classify_lexed(&lex(command, Syntax::Posix))
+    classify_lexed(&lex(command, ShellDialect::Posix))
 }
 
 #[test]

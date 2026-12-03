@@ -3,7 +3,7 @@ use crate::command_shell::{
     classify::{classify_lexed, command_words},
     env_guard::has_dangerous_env_prefix,
     executor::is_command_executor,
-    lex::{Lexed, Syntax, Word, lex},
+    lex::{Lexed, Word, lex},
     scan::{command_basename, has_leading_env_assignment, native_command, normalized_command_name},
 };
 use crate::{protected_path, resolve_ancestor};
@@ -91,12 +91,7 @@ impl CommandScope {
     }
     fn lex(&self, command: &str) -> Lexed {
         let dialect = self.policy.shell_dialect;
-        let syntax = if dialect == tinysecurity_bus::ShellDialect::Posix {
-            Syntax::Posix
-        } else {
-            Syntax::Native
-        };
-        lex(&native_command(command, dialect), syntax)
+        lex(&native_command(command, dialect), dialect)
     }
     fn decide(&self, request: &CommandRequest, lexed: &Lexed) -> CommandDecision {
         let mut class = classify_lexed(lexed);
@@ -301,11 +296,7 @@ impl CommandScope {
             CommandAutonomy::Full => return true,
             CommandAutonomy::Supervised => {}
         }
-        if self.has_native_execution(lexed)
-            || lexed.hidden
-            || lexed.unmodeled
-            || lexed.redirects.iter().any(|op| op.contains(['>', '&']))
-        {
+        if self.has_native_execution(lexed) || lexed.hidden || lexed.unmodeled || lexed.writes() {
             return false;
         }
         for segment in &lexed.segments {
@@ -316,13 +307,6 @@ impl CommandScope {
                 .collect::<Vec<_>>()
                 .join(" ");
             if has_leading_env_assignment(&source) || has_dangerous_env_prefix(&source) {
-                return false;
-            }
-            if segment
-                .words
-                .iter()
-                .any(|word| word.text == "tee" || word.text.ends_with("/tee"))
-            {
                 return false;
             }
             let Some(first) = segment.words.first() else {
