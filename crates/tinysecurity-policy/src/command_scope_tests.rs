@@ -1160,6 +1160,7 @@ fn gate_at(
 const SECOND_PROGRAM_FORMS: &[&str] = &[
     "echo \\>& touch F",
     "printf -v 'a[$''(touch F)]' x",
+    "printf -v'a[$(touch F)]' %s x",
     "echo $[ \"a[\\$\"\"(touch F)]\" ]",
     "printf -v d '\\x24'; printf -v \"a[$d(touch F)]\" x",
     "echo $[1<<\"2\"]\ntouch F",
@@ -1208,6 +1209,11 @@ fn commands_after_a_background_operator_or_heredoc_prompt_at_full()
         "cat <<EOF\necho '\nEOF\ncurl x",
         "cat <<EOF\necho '\nEOF\nsudo id",
         "echo hi # it's\nsudo id",
+        "if true; then sudo id; fi",
+        "{ sudo id; }",
+        "! sudo id",
+        "while :; do curl x; done",
+        "{fd}>/tmp/x sudo id",
     ] {
         let gate = gate_at(CommandAutonomy::Full, command)?;
         if gate != CommandGate::Prompt {
