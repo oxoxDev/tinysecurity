@@ -37,27 +37,9 @@ lex result per request.
 
 The floor class is `Destructive`: it asks at every acting tier.
 
-## What the lexer models
+## Unmodeled text
 
-- Operators `;`, newline, `|`, `|&`, `&&`, `||`, `&`, and every redirect form
-  (`<`, `>`, `>>`, `>|`, `<>`, `<&`, `>&`, `&>`, `&>>`, `<<<`, `<<`, `<<-`),
-  with leading descriptor digits.
-- Single, double, `$'…'` and `$"…"` quoting; backslash escapes; line
-  continuation.
-- Comments at the start of a token.
-- Heredoc bodies, read in order after the logical newline that ends the
-  header. A quoted delimiter makes the body pure data; an unquoted body is
-  scanned only for expansions and never split into segments.
-- `$( )`, backticks, `${ }`, `$[ ]`, `$(( ))` and `<( )`/`>( )`, balanced
-  recursively up to a fixed depth, so `<<` inside arithmetic is never a
-  heredoc.
-- Subshells `( … )` at the start of a command.
-
-Everything else is unmodeled: unbalanced or unterminated text, a heredoc
-delimiter that expands or spans lines, a continued line in an unquoted
-heredoc body, an unquoted `(` inside a word (functions, arrays, `((`),
-`case` patterns, and `${ cmd; }` forms.
-
-PowerShell and cmd text is encoded by `scan::native_command` and lexed in
-native mode: no heredocs, comments or subshells, and unquoted `(` / `{`
-inside words are reported in `Lexed::groups` for the dialect check.
+Unbalanced or unterminated text, a heredoc delimiter that expands or spans
+lines, a continued line in an unquoted heredoc body, an unquoted `(` inside a
+word (functions, arrays, `((`), `case` patterns, `${ cmd; }` forms, and
+nesting deeper than the lexer's fixed limit.
