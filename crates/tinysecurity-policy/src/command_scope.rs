@@ -1,6 +1,6 @@
 //! Immutable command classification and both host execution-policy flows.
 use crate::command_shell::{
-    classify::classify_lexed,
+    classify::{classify_lexed, command_words},
     env_guard::has_dangerous_env_prefix,
     executor::is_command_executor,
     lex::{Lexed, Syntax, Word, lex},
@@ -195,8 +195,7 @@ impl CommandScope {
         let mut saw_medium = lexed.unmodeled;
 
         for segment in &lexed.segments {
-            let mut words = segment
-                .words
+            let mut words = command_words(&segment.words)
                 .iter()
                 .chain(&segment.targets)
                 .skip_while(|word| has_leading_env_assignment(&word.raw));

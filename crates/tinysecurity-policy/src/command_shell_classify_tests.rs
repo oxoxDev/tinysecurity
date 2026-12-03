@@ -255,3 +255,23 @@ fn unmodeled_text_redirects_and_tee_set_the_lexed_class() {
     assert_eq!(source(""), CommandClass::Read);
     assert_eq!(source("PATH=/x ls"), CommandClass::Write);
 }
+
+#[test]
+fn reserved_words_never_become_the_command() {
+    for (command, expected) in [
+        ("if true; then sudo id; fi", CommandClass::Destructive),
+        ("{ sudo id; }", CommandClass::Destructive),
+        ("! curl x", CommandClass::Network),
+        ("while :; do curl x; done", CommandClass::Network),
+        ("until false; do ls; done", CommandClass::Read),
+        (
+            "if ls; then ls; elif ls; then ls; else ls; fi",
+            CommandClass::Read,
+        ),
+        ("{ ls; }", CommandClass::Read),
+        ("'if' x", CommandClass::Write),
+        ("fi", CommandClass::Read),
+    ] {
+        assert_eq!(source(command), expected, "{command}");
+    }
+}

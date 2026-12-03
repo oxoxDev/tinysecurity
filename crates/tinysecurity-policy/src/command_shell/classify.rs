@@ -266,6 +266,32 @@ fn launcher_value_options(name: &str) -> Option<&'static [&'static str]> {
     })
 }
 
+const OPENING_RESERVED_WORDS: &[&str] = &[
+    "!", "{", "if", "then", "else", "elif", "do", "while", "until",
+];
+const CLOSING_RESERVED_WORDS: &[&str] = &["}", "fi", "done", "esac"];
+
+/// The words of a segment after the reserved words that open or close a
+/// compound command; empty when the segment is only such words.
+pub(crate) fn command_words(words: &[Word]) -> &[Word] {
+    let reserved = |word: &Word, list: &[&str]| {
+        !word.quoted && !word.dynamic && list.contains(&word.text.as_str())
+    };
+    let mut rest = words;
+    while let Some((first, tail)) = rest.split_first()
+        && reserved(first, OPENING_RESERVED_WORDS)
+    {
+        rest = tail;
+    }
+    if rest
+        .first()
+        .is_some_and(|word| reserved(word, CLOSING_RESERVED_WORDS))
+    {
+        return &[];
+    }
+    rest
+}
+
 /// The program a segment runs cannot be known until the shell expands a word.
 struct Unresolved;
 
@@ -375,6 +401,11 @@ pub(crate) fn classify_lexed(lexed: &Lexed) -> CommandClass {
 /// Classify the command actually launched by one segment, including env
 /// assignments, env split-string and standard command launchers.
 fn classify_words(words: &[Word]) -> CommandClass {
+    let command = command_words(words);
+    if command.is_empty() && !words.is_empty() {
+        return CommandClass::Read;
+    }
+    let words = command;
     match env_split_string(words) {
         Ok(Some(command)) => {
             return classify_lexed(&lex(&command, Syntax::Posix)).max(CommandClass::Write);
