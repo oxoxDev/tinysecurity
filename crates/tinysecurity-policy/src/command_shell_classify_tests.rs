@@ -278,3 +278,19 @@ fn reserved_words_never_become_the_command() {
         assert_eq!(source(command), expected, "{command}");
     }
 }
+
+#[test]
+fn tee_as_an_argument_stays_read() {
+    assert_eq!(source("echo tee"), CommandClass::Read);
+    assert!(classify::runs_tee(&lex(
+        "env A=1 /usr/bin/tee x",
+        ShellDialect::Posix
+    )));
+    assert!(!classify::runs_tee(&lex("echo tee", ShellDialect::Posix)));
+}
+
+#[test]
+fn deeply_nested_env_split_strings_take_the_floor() {
+    let command = format!("{}ls", "env -S ".repeat(5000));
+    assert_eq!(source(&command), FLOOR_CLASS);
+}

@@ -377,13 +377,26 @@ fn env_split_string(words: &[Word]) -> Result<Option<String>, Unresolved> {
 /// Classify every segment of a lexed command. Unmodeled text takes the floor
 /// class; an output redirect or `tee` lifts the result to at least `Write`.
 pub(crate) fn classify_lexed(lexed: &Lexed) -> CommandClass {
+    classify_nested(lexed, 0)
+}
+
+/// Whether some segment launches `tee`.
+pub(crate) fn runs_tee(lexed: &Lexed) -> bool {
+    lexed.segments.iter().any(|segment| {
+        effective_command(command_words(&segment.words)).is_ok_and(|(base, _)| base == "tee")
+    })
+}
+
+const MAX_SPLIT_DEPTH: usize = 16;
+
+fn classify_nested(lexed: &Lexed, depth: usize) -> CommandClass {
     if lexed.unmodeled {
         return FLOOR_CLASS;
     }
     let mut class = lexed
         .segments
         .iter()
-        .map(|segment| classify_words(&segment.words))
+        .map(|segment| classify_words(&segment.words, depth))
         .max()
         .unwrap_or(CommandClass::Read);
     if lexed.writes() {
@@ -394,7 +407,7 @@ pub(crate) fn classify_lexed(lexed: &Lexed) -> CommandClass {
 
 /// Classify the command actually launched by one segment, including env
 /// assignments, env split-string and standard command launchers.
-fn classify_words(words: &[Word]) -> CommandClass {
+fn classify_words(words: &[Word], depth: usize) -> CommandClass {
     let command = command_words(words);
     if command.is_empty() && !words.is_empty() {
         return CommandClass::Read;
@@ -402,7 +415,11 @@ fn classify_words(words: &[Word]) -> CommandClass {
     let words = command;
     match env_split_string(words) {
         Ok(Some(command)) => {
-            return classify_lexed(&lex(&command, ShellDialect::Posix)).max(CommandClass::Write);
+            if depth >= MAX_SPLIT_DEPTH {
+                return FLOOR_CLASS;
+            }
+            return classify_nested(&lex(&command, ShellDialect::Posix), depth + 1)
+                .max(CommandClass::Write);
         }
         Ok(None) => {}
         Err(Unresolved) => return FLOOR_CLASS,

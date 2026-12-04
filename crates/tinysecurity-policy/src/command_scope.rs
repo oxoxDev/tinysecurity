@@ -1,6 +1,6 @@
 //! Immutable command classification and both host execution-policy flows.
 use crate::command_shell::{
-    classify::{classify_lexed, command_words},
+    classify::{classify_lexed, command_words, runs_tee},
     env_guard::has_dangerous_env_prefix,
     executor::is_command_executor,
     lex::{Lexed, Word, lex},
@@ -296,7 +296,12 @@ impl CommandScope {
             CommandAutonomy::Full => return true,
             CommandAutonomy::Supervised => {}
         }
-        if self.has_native_execution(lexed) || lexed.hidden || lexed.unmodeled || lexed.writes() {
+        if self.has_native_execution(lexed)
+            || lexed.hidden
+            || lexed.unmodeled
+            || lexed.writes()
+            || runs_tee(lexed)
+        {
             return false;
         }
         for segment in &lexed.segments {
