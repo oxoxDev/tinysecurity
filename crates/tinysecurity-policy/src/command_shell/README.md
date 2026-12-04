@@ -39,7 +39,9 @@ The floor class is `Destructive`: it asks at every acting tier.
 
 ## Unmodeled text
 
-Unbalanced or unterminated text, a heredoc delimiter that expands or spans
-lines, a continued line in an unquoted heredoc body, an unquoted `(` inside a
-word (functions, arrays, `((`), `case` patterns, `${ cmd; }` forms, and
-nesting deeper than the lexer's fixed limit.
+Unbalanced or unterminated text (except a top-level heredoc without its
+closing delimiter, which is modeled and consumes its body through the end of
+the input), a heredoc delimiter that expands or spans lines, a continued line
+in an unquoted heredoc body, an unquoted `(` inside a word (functions,
+arrays, `((`), `case` patterns, `${ cmd; }` forms, and nesting deeper than
+the lexer's fixed limit.
