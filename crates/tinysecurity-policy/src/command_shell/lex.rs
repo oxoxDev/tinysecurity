@@ -65,15 +65,9 @@ pub(crate) struct Groups {
 }
 
 impl Lexed {
-    /// Some redirect writes a file or duplicates a descriptor, or a word
-    /// names `tee`.
+    /// Some redirect writes a file or duplicates a descriptor.
     pub(crate) fn writes(&self) -> bool {
         self.redirects.iter().any(|op| op.contains(['>', '&']))
-            || self
-                .segments
-                .iter()
-                .flat_map(|segment| &segment.words)
-                .any(|word| word.text == "tee" || word.text.ends_with("/tee"))
     }
 }
 
@@ -159,6 +153,12 @@ impl Lexer {
         self.pos = (self.pos + count).min(self.chars.len());
     }
 
+    fn skip_continuations(&mut self) {
+        while self.peek(0) == Some('\\') && self.peek(1) == Some('\n') {
+            self.advance(2);
+        }
+    }
+
     fn slice(&self, start: usize) -> String {
         self.chars[start..self.pos].iter().collect()
     }
@@ -225,6 +225,7 @@ impl Lexer {
                 }
                 '|' => {
                     self.advance(1);
+                    self.skip_continuations();
                     if matches!(self.peek(0), Some('|' | '&')) {
                         self.advance(1);
                     }
@@ -233,6 +234,7 @@ impl Lexer {
                 '&' if self.peek(1) == Some('>') => self.redirect(&mut segment)?,
                 '&' => {
                     self.advance(1);
+                    self.skip_continuations();
                     if self.peek(0) == Some('&') {
                         self.advance(1);
                     } else {

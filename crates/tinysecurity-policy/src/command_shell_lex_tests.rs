@@ -613,3 +613,15 @@ fn native_syntax_has_no_heredocs_comments_or_subshells() {
     assert!(lex("cat <(x)", ShellDialect::PowerShell).groups.paren);
     assert!(!lex("echo {a}", ShellDialect::Posix).groups.brace);
 }
+
+#[test]
+fn a_line_continuation_does_not_split_a_control_operator() {
+    assert!(!posix("echo a &\\\n& echo b").hidden);
+    assert!(!posix("echo a |\\\n| echo b").hidden);
+    assert!(posix("echo a &\\\n echo b").hidden);
+}
+
+#[test]
+fn tee_as_an_argument_is_not_a_write() {
+    assert!(!posix("echo tee").writes());
+}
