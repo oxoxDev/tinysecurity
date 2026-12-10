@@ -178,3 +178,104 @@ fn collision_keys_embedded_json_depth_and_browser_fixed_points() -> Result<()> {
     );
     Ok(())
 }
+
+fn approval_command(registry: &Redactor, command: &str) -> Result<String> {
+    let output = registry.redact(&tinysecurity_bus::RedactRequest {
+        text: serde_json::json!({ "command": command }).to_string(),
+        mode: RedactMode::StructuredArguments,
+    })?;
+    let value: Value = serde_json::from_str(&output.text).map_err(|_| Error::InvalidArguments)?;
+    value["command"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or(Error::InvalidArguments)
+}
+fn approval_cases() -> Vec<(String, String)> {
+    let pem = ["-----BEGIN ", "PRIVATE KEY-----"].concat();
+    vec![
+        (
+            "echo https://example.org/?x;{cp,/dev/null,report.md}".into(),
+            "echo https://example.org?[REDACTED];{[REDACTED],[REDACTED],[REDACTED]}".into(),
+        ),
+        (
+            "curl \"https://api.example.test/search?q=x&per_page=5\"".into(),
+            "curl \"https://api.example.test/search?[REDACTED]&[REDACTED]\"".into(),
+        ),
+        (
+            format!("echo '{pem}' ; cp /dev/null report.md"),
+            String::new(),
+        ),
+        (
+            "find . -name cookie: -o -name report.md -delete".into(),
+            String::new(),
+        ),
+        (
+            "echo \"password='\" ; cp /dev/null report.md ; echo \"'\"".into(),
+            String::new(),
+        ),
+        ("ls /Users/a;{rm,-rf,b}".into(), String::new()),
+        (
+            "echo https://x;{rm,-rf,y}@example.org/".into(),
+            String::new(),
+        ),
+    ]
+}
+#[test]
+fn approval_string_that_would_lose_structure_is_replaced_whole() -> Result<()> {
+    let registry = Redactor::new(&RedactorConfig::default())?;
+    for (command, _) in approval_cases().into_iter().filter(|(_, e)| e.is_empty()) {
+        let expected = format!("<redacted: string ({} chars)>", command.chars().count());
+        assert_eq!(
+            approval_command(&registry, &command)?,
+            expected,
+            "{command}"
+        );
+    }
+    Ok(())
+}
+#[test]
+fn approval_url_keeps_a_marked_query() -> Result<()> {
+    let registry = Redactor::new(&RedactorConfig::default())?;
+    for (command, expected) in approval_cases().into_iter().filter(|(_, e)| !e.is_empty()) {
+        assert_eq!(
+            approval_command(&registry, &command)?,
+            expected,
+            "{command}"
+        );
+    }
+    Ok(())
+}
+#[test]
+fn approval_redaction_that_keeps_structure_is_unchanged() -> Result<()> {
+    let registry = Redactor::new(&RedactorConfig::default())?;
+    for (command, expected) in [
+        (
+            "echo tidying up ; cp /dev/null report.md",
+            "echo tidying up ; cp /dev/null report.md",
+        ),
+        ("mail bob@example.com", "mail [REDACTED]"),
+        ("cat /Users/alice/notes.txt", "cat <HOME>/notes.txt"),
+    ] {
+        assert_eq!(approval_command(&registry, command)?, expected, "{command}");
+    }
+    let curl = approval_command(
+        &registry,
+        "curl -H \"Authorization: Bearer abcdef0123456789\" https://example.test",
+    )?;
+    assert!(
+        curl.starts_with("curl -H ")
+            && curl.contains("https://example.test")
+            && !curl.contains("abcdef0123456789"),
+        "{curl}"
+    );
+    Ok(())
+}
+#[test]
+fn approval_argument_redaction_is_idempotent() -> Result<()> {
+    let registry = Redactor::new(&RedactorConfig::default())?;
+    for (command, _) in approval_cases() {
+        let once = approval_command(&registry, &command)?;
+        assert_eq!(approval_command(&registry, &once)?, once, "{command}");
+    }
+    Ok(())
+}

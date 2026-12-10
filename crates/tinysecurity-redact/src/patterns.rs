@@ -126,6 +126,14 @@ impl Patterns {
         )
     }
     pub(crate) fn text(&self, text: &str) -> Result<String> {
+        self.redact_text(text, false)
+    }
+    /// Text redaction for approval arguments: a URL keeps its query or fragment
+    /// delimiter and shows the removed part as masked words.
+    pub(crate) fn argument(&self, text: &str) -> Result<String> {
+        self.redact_text(text, true)
+    }
+    fn redact_text(&self, text: &str, mark_query: bool) -> Result<String> {
         // A private key block goes first: an assignment such as `Authorization: Bearer
         // -----BEGIN ...` would otherwise consume only the first word of the PEM.
         let mut out = self.literal(text);
@@ -157,8 +165,12 @@ impl Patterns {
                         let normalized = u.to_string().trim_end_matches('/').to_owned();
                         // URL normalization removes userinfo and folds authority case.
                         // Check retained parts before emitting a parseable endpoint.
+                        let query = caps[0].find(['?', '#']).filter(|_| mark_query);
                         Some(if self.retained_endpoint_is_sensitive(&normalized) {
                             MARKER.into()
+                        } else if let Some(at) = query {
+                            let (delimiter, rest) = caps[0][at..].split_at(1);
+                            format!("{normalized}{delimiter}{}", mask(rest))
                         } else {
                             normalized
                         })
@@ -244,6 +256,24 @@ impl Patterns {
                 .iter()
                 .any(|(rule, validator)| rule.find_iter(text).any(|m| validator.valid(m.as_str())))
     }
+}
+/// Characters an approval redaction must leave in place: everything except
+/// word characters and the punctuation that occurs inside a redacted word.
+pub(crate) fn structural(c: char) -> bool {
+    !(c.is_alphanumeric() || "_-./:=@%+?#[]'\"".contains(c))
+}
+fn mask(span: &str) -> String {
+    let mut out = String::with_capacity(span.len());
+    let mut in_word = false;
+    for c in span.chars() {
+        if structural(c) {
+            out.push(c);
+        } else if !in_word {
+            out.push_str(MARKER);
+        }
+        in_word = !structural(c);
+    }
+    out
 }
 fn encoded_forms(secret: &str) -> Vec<String> {
     use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
