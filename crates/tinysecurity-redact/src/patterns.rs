@@ -262,7 +262,7 @@ impl Patterns {
 /// Characters an approval redaction must leave in place: everything except
 /// word characters and the punctuation that occurs inside a redacted word.
 pub(crate) fn structural(c: char) -> bool {
-    !(c.is_alphanumeric() || "_-./:=@%+?#[]'\"".contains(c))
+    !(c.is_alphanumeric() || "_-./:=@%+?#[]".contains(c))
 }
 fn mask(span: &str) -> String {
     let mut out = String::with_capacity(span.len());

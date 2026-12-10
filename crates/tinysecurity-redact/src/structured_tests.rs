@@ -190,40 +190,36 @@ fn approval_command(registry: &Redactor, command: &str) -> Result<String> {
         .map(str::to_owned)
         .ok_or(Error::InvalidArguments)
 }
-fn approval_cases() -> Vec<(String, String)> {
+const MARKED_URLS: [(&str, &str); 2] = [
+    (
+        "echo https://example.org/?x;{cp,/dev/null,report.md}",
+        "echo https://example.org?[REDACTED];{[REDACTED],[REDACTED],[REDACTED]}",
+    ),
+    (
+        "curl \"https://api.example.test/search?q=x&per_page=5\"",
+        "curl \"https://api.example.test/search?[REDACTED]&[REDACTED]\"",
+    ),
+];
+fn hidden_whole() -> [String; 5] {
     let pem = ["-----BEGIN ", "PRIVATE KEY-----"].concat();
-    vec![
-        (
-            "echo https://example.org/?x;{cp,/dev/null,report.md}".into(),
-            "echo https://example.org?[REDACTED];{[REDACTED],[REDACTED],[REDACTED]}".into(),
-        ),
-        (
-            "curl \"https://api.example.test/search?q=x&per_page=5\"".into(),
-            "curl \"https://api.example.test/search?[REDACTED]&[REDACTED]\"".into(),
-        ),
-        (
-            format!("echo '{pem}' ; cp /dev/null report.md"),
-            String::new(),
-        ),
-        (
-            "find . -name cookie: -o -name report.md -delete".into(),
-            String::new(),
-        ),
-        (
-            "echo \"password='\" ; cp /dev/null report.md ; echo \"'\"".into(),
-            String::new(),
-        ),
-        ("ls /Users/a;{rm,-rf,b}".into(), String::new()),
-        (
-            "echo https://x;{rm,-rf,y}@example.org/".into(),
-            String::new(),
-        ),
+    [
+        format!("echo '{pem}' ; cp /dev/null report.md"),
+        "find . -name cookie: -o -name report.md -delete".into(),
+        "echo \"password='\" ; cp /dev/null report.md ; echo \"'\"".into(),
+        "ls /Users/a;{rm,-rf,b}".into(),
+        "echo https://x;{rm,-rf,y}@example.org/".into(),
     ]
 }
+const UNBALANCED_QUOTES: [&str; 4] = [
+    "echo \"token=abc123def\" ; rm -rf x",
+    "echo 'password=hunter22' ; id",
+    "x token=abc\"def\"; rm y",
+    "curl -H \"Authorization: Bearer abcdef0123456789\" https://example.test",
+];
 #[test]
 fn approval_string_that_would_lose_structure_is_replaced_whole() -> Result<()> {
     let registry = Redactor::new(&RedactorConfig::default())?;
-    for (command, _) in approval_cases().into_iter().filter(|(_, e)| e.is_empty()) {
+    for command in hidden_whole() {
         let expected = format!("<redacted: string ({} chars)>", command.chars().count());
         assert_eq!(
             approval_command(&registry, &command)?,
@@ -234,14 +230,19 @@ fn approval_string_that_would_lose_structure_is_replaced_whole() -> Result<()> {
     Ok(())
 }
 #[test]
+fn approval_redaction_that_unbalances_a_quote_is_replaced_whole() -> Result<()> {
+    let registry = Redactor::new(&RedactorConfig::default())?;
+    for command in UNBALANCED_QUOTES {
+        let expected = format!("<redacted: string ({} chars)>", command.chars().count());
+        assert_eq!(approval_command(&registry, command)?, expected, "{command}");
+    }
+    Ok(())
+}
+#[test]
 fn approval_url_keeps_a_marked_query() -> Result<()> {
     let registry = Redactor::new(&RedactorConfig::default())?;
-    for (command, expected) in approval_cases().into_iter().filter(|(_, e)| !e.is_empty()) {
-        assert_eq!(
-            approval_command(&registry, &command)?,
-            expected,
-            "{command}"
-        );
+    for (command, expected) in MARKED_URLS {
+        assert_eq!(approval_command(&registry, command)?, expected, "{command}");
     }
     Ok(())
 }
@@ -254,26 +255,24 @@ fn approval_redaction_that_keeps_structure_is_unchanged() -> Result<()> {
             "echo tidying up ; cp /dev/null report.md",
         ),
         ("mail bob@example.com", "mail [REDACTED]"),
+        (
+            "echo \"mail bob@example.com\" ; ls",
+            "echo \"mail [REDACTED]\" ; ls",
+        ),
         ("cat /Users/alice/notes.txt", "cat <HOME>/notes.txt"),
     ] {
         assert_eq!(approval_command(&registry, command)?, expected, "{command}");
     }
-    let curl = approval_command(
-        &registry,
-        "curl -H \"Authorization: Bearer abcdef0123456789\" https://example.test",
-    )?;
-    assert!(
-        curl.starts_with("curl -H ")
-            && curl.contains("https://example.test")
-            && !curl.contains("abcdef0123456789"),
-        "{curl}"
-    );
     Ok(())
 }
 #[test]
 fn approval_argument_redaction_is_idempotent() -> Result<()> {
     let registry = Redactor::new(&RedactorConfig::default())?;
-    for (command, _) in approval_cases() {
+    let commands = hidden_whole()
+        .into_iter()
+        .chain(UNBALANCED_QUOTES.map(str::to_owned))
+        .chain(MARKED_URLS.map(|(command, _)| command.to_owned()));
+    for command in commands {
         let once = approval_command(&registry, &command)?;
         assert_eq!(approval_command(&registry, &once)?, once, "{command}");
     }
