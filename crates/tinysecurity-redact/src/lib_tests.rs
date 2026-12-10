@@ -278,6 +278,11 @@ fn credentials_only_sees_through_json_escapes() -> Result<()> {
     ] {
         let out = credentials(&registry, &escaped)?;
         assert!(!out.contains(&github), "{escaped} -> {out}");
+        let json = out.find('{').map_or("", |start| &out[start..]);
+        assert!(
+            serde_json::from_str::<serde_json::Value>(json).is_ok(),
+            "{escaped} -> {out}"
+        );
     }
     Ok(())
 }
