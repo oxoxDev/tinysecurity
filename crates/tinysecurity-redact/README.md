@@ -29,8 +29,10 @@ presigned URL fields; embedded string values still pass through secret-pattern
 redaction. An approval string value keeps its redactions only when they removed
 whole words and left spacing, operators and other punctuation in place; otherwise
 the whole value becomes a count marker. A URL there keeps its `?` or `#`, with the
-removed query or fragment shown as `[REDACTED]` words. Structured log arguments
-redact credential keys without hiding ordinary content. Credential keys compare after lowercasing and dropping `-` and `_`
+removed query or fragment shown as `[REDACTED]` words. Quotes count as
+punctuation, so a redaction that would unbalance a quote hides the whole value.
+Structured log arguments redact credential keys without hiding ordinary content.
+Credential keys compare after lowercasing and dropping `-` and `_`
 (`X-Api-Key`, `api_key` and `apiKey` are one key) and by exact name only, so
 `cancellation_token` stays ordinary content. Both scan unknown fields, keys and embedded JSON. Key collisions retain
 all values under numbered sanitized keys. BrowserResult protects only the
