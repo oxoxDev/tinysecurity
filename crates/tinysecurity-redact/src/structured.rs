@@ -167,8 +167,15 @@ fn looks_json(text: &str) -> bool {
 fn structure(text: &str) -> String {
     text.replace("<HOME>", "")
         .chars()
-        .filter(|c| crate::patterns::structural(*c))
+        .filter(|c| crate::patterns::structural(*c) || *c == '+')
         .collect()
+}
+fn replacements_are_whole_words(text: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    text.match_indices(MARKER).all(|(at, found)| {
+        !text[..at].chars().next_back().is_some_and(word)
+            && !text[at + found.len()..].chars().next().is_some_and(word)
+    })
 }
 fn uuid(text: &str) -> bool {
     text.len() == 36
@@ -310,11 +317,13 @@ impl Redactor {
             return Ok(value);
         }
         let redacted = self.0.patterns.argument(text)?;
-        Ok(if structure(&redacted) == structure(text) {
-            Value::String(redacted)
-        } else {
-            count_marker(&value)
-        })
+        Ok(
+            if structure(&redacted) == structure(text) && replacements_are_whole_words(&redacted) {
+                Value::String(redacted)
+            } else {
+                count_marker(&value)
+            },
+        )
     }
     pub(crate) fn scan_value(
         &self,

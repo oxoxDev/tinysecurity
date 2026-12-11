@@ -278,3 +278,24 @@ fn approval_argument_redaction_is_idempotent() -> Result<()> {
     }
     Ok(())
 }
+#[test]
+fn approval_redaction_that_drops_an_operator_or_splits_a_word_is_replaced_whole() -> Result<()> {
+    let with = |s: &str| {
+        Redactor::new(&RedactorConfig {
+            secrets: vec![tinysecurity_bus::Secret(s.into())],
+        })
+    };
+    for (literal, command) in [("10+2", "echo $((10+2))"), ("abc123", "echo xabc123y")] {
+        let expected = format!("<redacted: string ({} chars)>", command.chars().count());
+        assert_eq!(
+            approval_command(&with(literal)?, command)?,
+            expected,
+            "{command}"
+        );
+    }
+    assert_eq!(
+        approval_command(&with("abc123")?, "echo abc123")?,
+        "echo [REDACTED]"
+    );
+    Ok(())
+}
