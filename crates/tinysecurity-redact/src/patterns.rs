@@ -290,14 +290,15 @@ fn mask(span: &str) -> String {
 /// A same-length view of `text` in which JSON string escapes read as the
 /// whitespace they encode, so word boundaries fall where the decoded text has them.
 fn decoded_view(text: &str) -> Cow<'_, str> {
-    escape_view(text, b' ')
+    escape_view(text, false)
 }
-/// Like `decoded_view`, but an escape that decodes to a visible character reads
-/// as a word character, so a labelled value stays whole across it.
+/// Like `decoded_view`, but a unicode escape reads as the kind of character it
+/// decodes to, so a labelled value stays whole across a letter or digit while
+/// punctuation still ends a word.
 fn joined_view(text: &str) -> Cow<'_, str> {
-    escape_view(text, b'a')
+    escape_view(text, true)
 }
-fn escape_view(text: &str, visible: u8) -> Cow<'_, str> {
+fn escape_view(text: &str, joined: bool) -> Cow<'_, str> {
     let mut view = text.as_bytes().to_vec();
     let mut i = 0;
     while i + 1 < view.len() {
@@ -317,12 +318,7 @@ fn escape_view(text: &str, visible: u8) -> Cow<'_, str> {
                         .ok()
                         .and_then(|h| u32::from_str_radix(h, 16).ok())
                         .and_then(char::from_u32);
-                    let fill = if code.is_some_and(char::is_whitespace) {
-                        b' '
-                    } else {
-                        visible
-                    };
-                    (6, fill)
+                    (6, unicode_fill(code, joined))
                 }),
             _ => None,
         };
@@ -333,6 +329,16 @@ fn escape_view(text: &str, visible: u8) -> Cow<'_, str> {
         i += len;
     }
     String::from_utf8(view).map_or(Cow::Borrowed(text), Cow::Owned)
+}
+fn unicode_fill(code: Option<char>, joined: bool) -> u8 {
+    match code {
+        _ if !joined => b' ',
+        None => b'a',
+        Some(c) if c.is_whitespace() || c.is_control() => b' ',
+        Some(c) if c.is_alphanumeric() || c == '_' => b'a',
+        Some(c) if c.is_ascii() => c as u8,
+        Some(_) => b'.',
+    }
 }
 /// Replace each match found in `view` at the same offsets of `text`, keeping the
 /// first `keep` bytes of the match; `None` leaves the match unchanged.
