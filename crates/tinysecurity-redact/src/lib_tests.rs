@@ -314,3 +314,10 @@ fn credentials_only_keeps_a_labelled_value_whole_across_unicode_escapes() -> Res
     assert_eq!(out, "password: [REDACTED]\nend");
     Ok(())
 }
+#[test]
+fn credentials_only_sees_a_label_after_an_escaped_punctuation_mark() -> Result<()> {
+    let registry = Redactor::new(&RedactorConfig::default())?;
+    let out = credentials(&registry, r#"{"body":"note\u002cpassword: hunter2\nend"}"#)?;
+    assert!(!out.contains("hunter2"), "{out}");
+    Ok(())
+}
