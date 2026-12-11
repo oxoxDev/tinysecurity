@@ -222,30 +222,40 @@ impl Patterns {
         let mut out = self.literal(text);
         out = self.pem.replace_all(&out, MARKER).into_owned();
         if out.contains('\\') {
-            out = self.credential_shapes(&out, decoded_view);
+            out = self.credential_shapes(&out, decoded_view, joined_view);
         }
-        out = self.credential_shapes(&out, |text| Cow::Borrowed(text));
+        out = self.credential_shapes(&out, |text| Cow::Borrowed(text), |text| Cow::Borrowed(text));
         output_bounded(&out)?;
         let out = self.literal(&out);
         output_bounded(&out)?;
         Ok(out)
     }
-    fn credential_shapes(&self, text: &str, view: fn(&str) -> Cow<'_, str>) -> String {
+    fn credential_shapes(
+        &self,
+        text: &str,
+        view: fn(&str) -> Cow<'_, str>,
+        value_view: fn(&str) -> Cow<'_, str>,
+    ) -> String {
         let mut out = text.to_owned();
         for (regex, _) in self.rules.iter().take(2) {
             out = replace_in_view(&out, &view(&out), regex, |_, _| Some(0));
         }
-        out = replace_in_view(&out, &view(&out), &self.gated_assignment, |caps, view| {
-            let whole = caps.get(0)?;
-            secret_like(
-                &caps[1],
-                &caps[2],
-                &view[..whole.start()],
-                &view[whole.end()..],
-            )
-            .then(|| caps[1].len())
-        });
-        replace_in_view(&out, &view(&out), &self.cookie, |caps, _| {
+        out = replace_in_view(
+            &out,
+            &value_view(&out),
+            &self.gated_assignment,
+            |caps, view| {
+                let whole = caps.get(0)?;
+                secret_like(
+                    &caps[1],
+                    &caps[2],
+                    &view[..whole.start()],
+                    &view[whole.end()..],
+                )
+                .then(|| caps[1].len())
+            },
+        );
+        replace_in_view(&out, &value_view(&out), &self.cookie, |caps, _| {
             Some(caps[1].len())
         })
     }
@@ -280,6 +290,14 @@ fn mask(span: &str) -> String {
 /// A same-length view of `text` in which JSON string escapes read as the
 /// whitespace they encode, so word boundaries fall where the decoded text has them.
 fn decoded_view(text: &str) -> Cow<'_, str> {
+    escape_view(text, b' ')
+}
+/// Like `decoded_view`, but an escape that decodes to a visible character reads
+/// as a word character, so a labelled value stays whole across it.
+fn joined_view(text: &str) -> Cow<'_, str> {
+    escape_view(text, b'a')
+}
+fn escape_view(text: &str, visible: u8) -> Cow<'_, str> {
     let mut view = text.as_bytes().to_vec();
     let mut i = 0;
     while i + 1 < view.len() {
@@ -291,12 +309,21 @@ fn decoded_view(text: &str) -> Cow<'_, str> {
             b'n' => Some((2, b'\n')),
             b'r' => Some((2, b'\r')),
             b't' | b'b' | b'f' => Some((2, b' ')),
-            b'u' if view
+            b'u' => view
                 .get(i + 2..i + 6)
-                .is_some_and(|hex| hex.iter().all(u8::is_ascii_hexdigit)) =>
-            {
-                Some((6, b' '))
-            }
+                .filter(|hex| hex.iter().all(u8::is_ascii_hexdigit))
+                .map(|hex| {
+                    let code = std::str::from_utf8(hex)
+                        .ok()
+                        .and_then(|h| u32::from_str_radix(h, 16).ok())
+                        .and_then(char::from_u32);
+                    let fill = if code.is_some_and(char::is_whitespace) {
+                        b' '
+                    } else {
+                        visible
+                    };
+                    (6, fill)
+                }),
             _ => None,
         };
         let len = escape.map_or(2, |(len, fill)| {

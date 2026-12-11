@@ -307,3 +307,10 @@ fn credentials_only_keeps_escaped_backslash_and_backslash_labels() -> Result<()>
     }
     Ok(())
 }
+#[test]
+fn credentials_only_keeps_a_labelled_value_whole_across_unicode_escapes() -> Result<()> {
+    let registry = Redactor::new(&RedactorConfig::default())?;
+    let out = credentials(&registry, "password: abc123\\u0041def456\nend")?;
+    assert_eq!(out, "password: [REDACTED]\nend");
+    Ok(())
+}
